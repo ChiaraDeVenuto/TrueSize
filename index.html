@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>TrueSize — AI fit engine that predicts the return before checkout</title>
+<meta name="description" content="TrueSize reads the size chart, retrieves the fit signals of people who already wore the garment, and tells you the size to buy with a return-risk percentage. Before you pay, not after delivery." />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./src/style.css" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%231F6F4A'/><text y='72' x='50' font-size='62' text-anchor='middle' fill='%23F7F5F0' font-family='Georgia'>T</text></svg>" />
+</head>
+<body>
+
+<header class="topbar">
+  <a class="brand" href="./" aria-label="TrueSize home">
+    <span class="brand-mark">T</span>
+    <span class="brand-name">TrueSize</span>
+  </a>
+  <div class="topbar-right">
+    <span class="chip chip-quiet">AI fit engine</span>
+    <a class="chip chip-quiet" href="#pipeline">How it works</a>
+    <span class="chip chip-quiet" id="model-chip">gemini · structured output</span>
+  </div>
+</header>
+
+<section class="hero">
+  <p class="kicker">Code to Cart · KartAI × CodeXcelerate</p>
+  <h1>Order the right size<br><em>on the first try.</em></h1>
+  <p class="lede">One online fashion order in three in India comes back. TrueSize reads the size chart, searches the fit signals left by people who already wore the garment, and gives you the size to buy plus the probability of a return. Calculated before checkout, when it still costs a phone call instead of a reverse pickup.</p>
+</section>
+
+<main class="grid" id="app">
+
+  <!-- ============ INPUT ============ -->
+  <section class="panel panel-input" aria-label="Configure the analysis">
+
+    <div class="step">
+      <div class="step-head"><span class="step-num">1</span><h2>The product</h2></div>
+
+      <div class="tabs" role="tablist">
+        <button class="tab is-active" data-tab="catalog" role="tab">Demo catalogue</button>
+        <button class="tab" data-tab="custom" role="tab">Paste your own</button>
+      </div>
+
+      <div id="tab-catalog">
+        <div class="catalog" id="catalog"></div>
+      </div>
+
+      <div id="tab-custom" class="hidden">
+        <label class="field">
+          <span>Size chart of the product (copy it from the brand page)</span>
+          <textarea id="custom-chart" rows="7" placeholder="S  chest 86-91  waist 71-76  shoulder 39  length 96 cm
+M  chest 92-97  waist 77-82  shoulder 41  length 97 cm
+L  chest 98-103 waist 83-88 shoulder 43  length 98 cm"></textarea>
+        </label>
+        <label class="field">
+          <span>Fit reviews of the product, one per line</span>
+          <textarea id="custom-reviews" rows="6" placeholder="165cm 58kg, usually M in Zara → the M felt tight on the shoulders, took L
+5'9" 74kg UK9 → loose around the waist after two washes"></textarea>
+        </label>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-head"><span class="step-num">2</span><h2>Your profile</h2></div>
+
+      <div class="form-row">
+        <label class="field field-sm"><span>Height (cm)</span><input id="height" type="number" min="130" max="220" value="168" /></label>
+        <label class="field field-sm"><span>Weight (kg)</span><input id="weight" type="number" min="35" max="180" value="62" /></label>
+      </div>
+
+      <div class="form-row">
+        <label class="field field-sm"><span>Size you normally wear</span><input id="usual-size" type="text" value="M" placeholder="M, 32, UK9…" /></label>
+        <label class="field field-sm"><span>Reference brand</span><input id="usual-brand" type="text" value="Zara" placeholder="Zara, Levis, Nike…" /></label>
+      </div>
+
+      <div class="form-row">
+        <label class="field field-sm"><span>Size you are checking</span>
+          <select id="target-size"><option value="">— pick from the size chart —</option></select>
+        </label>
+        <label class="field field-sm"><span>Do you wash at 40°C often?</span>
+          <select id="wash"><option value="no">No</option><option value="yes">Yes, almost always</option></select>
+        </label>
+      </div>
+
+      <label class="field"><span>Notes about you (optional)</span>
+        <input id="body-notes" type="text" placeholder="broad shoulders, long arms, I prefer a relaxed fit" />
+      </label>
+
+      <button class="cta" id="run">Find my size</button>
+      <p class="cta-sub" id="status" role="status">2 model calls · about 4 seconds · result cached in your browser</p>
+    </div>
+
+  </section>
+
+  <!-- ============ RESULT ============ -->
+  <section class="panel panel-result" aria-label="Result" id="result-panel">
+    <div class="empty" id="empty">
+      <div class="empty-glyph">⌖</div>
+      <h3>No analysis yet</h3>
+      <p>Pick a product from the catalogue, fill in your profile and run the calculation. Or start from one of the demo products.</p>
+    </div>
+
+    <div class="loading hidden" id="loading">
+      <div class="loader"></div>
+      <ul id="stages">
+        <li data-s="0">Reading the size chart</li>
+        <li data-s="1">Retrieving fit signals</li>
+        <li data-s="2">Reasoning over your profile</li>
+      </ul>
+      <p class="muted small" id="load-note"></p>
+    </div>
+
+    <div class="result hidden" id="result">
+      <div class="result-top">
+        <div>
+          <p class="muted small" id="r-product"></p>
+          <h2 class="verdict" id="r-verdict"></h2>
+          <p class="verdict-line" id="r-line"></p>
+        </div>
+        <div class="gauge-wrap">
+          <svg class="gauge" viewBox="0 0 120 72" aria-hidden="true">
+            <path d="M10 64 A50 50 0 0 1 110 64" fill="none" stroke="var(--track)" stroke-width="12" stroke-linecap="round"/>
+            <path id="gauge-arc" d="M10 64 A50 50 0 0 1 110 64" fill="none" stroke="var(--accent)" stroke-width="12" stroke-linecap="round"
+                  stroke-dasharray="157" stroke-dashoffset="157"/>
+          </svg>
+          <div class="gauge-num"><strong id="r-risk">0%</strong><span>return risk</span></div>
+        </div>
+      </div>
+
+      <div class="badges" id="r-badges"></div>
+
+      <div class="notes">
+        <h4>Why</h4>
+        <ul id="r-notes"></ul>
+      </div>
+
+      <div class="xbrand">
+        <h4>Size map across the brands you shop at</h4>
+        <div class="xbrand-rows" id="r-xbrand"></div>
+      </div>
+
+      <div class="meta">
+        <span class="chip" id="r-conf">—</span>
+        <span class="chip" id="r-latency">—</span>
+        <span class="chip" id="r-model">—</span>
+        <span class="chip chip-quiet" id="r-retrieved">—</span>
+      </div>
+
+      <div class="expert">
+        <h4>Ask the fit expert</h4>
+        <div class="expert-row">
+          <input id="expert-q" type="text" placeholder="e.g. I am between M and L with broad shoulders, which one?" />
+          <button class="btn" id="expert-go">Ask</button>
+        </div>
+        <div class="expert-a hidden" id="expert-a"></div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- ============ PIPELINE ============ -->
+<section class="band" id="pipeline">
+  <div class="band-inner">
+    <p class="kicker">Architecture</p>
+    <h2>Three stages, one model call chain in production.</h2>
+    <div class="stages">
+      <article class="stage">
+        <span class="stage-n">01</span>
+        <h3>Size chart normalisation</h3>
+        <p>A local parser collapses the catalogue chart into centimetre rows. When a chart is pasted in by hand, the model extracts it with <strong>structured output on a JSON schema</strong>: no hand-written parser on unknown data.</p>
+        <p class="stage-tag">local parser + gemini structured output</p>
+      </article>
+      <article class="stage">
+        <span class="stage-n">02</span>
+        <h3>Hybrid retrieval of fit signals</h3>
+        <p>Every fit review is embedded once at build time (<strong>gemini-embedding-001</strong>, 72 vectors of 512 dimensions) and queried with your profile, cosine above threshold. If the embedding endpoint answers 429, the engine drops to local tf-idf cosine without an error on screen.</p>
+        <p class="stage-tag">vector + lexical fallback</p>
+      </article>
+      <article class="stage">
+        <span class="stage-n">03</span>
+        <h3>Reasoning with constrained output</h3>
+        <p>The model receives the normalised chart, the top-k reviews and your profile, and returns a single valid JSON: size, return risk, confidence, notes that cite the review, cross-brand map.</p>
+        <p class="stage-tag">gemini-3.6-flash · JSON schema</p>
+      </article>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><strong>1 in 3</strong><span>fashion and footwear orders returned in India (Economic Times, 2026)</span></div>
+      <div class="stat"><strong>₹2 lakh crore</strong><span>yearly cost of returns for Indian e-commerce (Pragma estimate)</span></div>
+      <div class="stat"><strong>2</strong><span>API calls per analysis, free-tier quota respected</span></div>
+      <div class="stat"><strong>0</strong><span>real customer data: 72 synthetic fit reviews, declared below</span></div>
+    </div>
+    <p class="disclosure">Demo catalogue: 6 products, 72 fit reviews written as a seeded dataset for this prototype. No real review was copied, no real customer data is used. Return percentages are sector estimates, sources in the README.</p>
+  </div>
+</section>
+
+<footer class="foot">
+  <div>
+    <strong>TrueSize</strong> · Team ChiaraDev · Code to Cart hackathon, KartAI × CodeXcelerate
+  </div>
+  <div class="small muted">
+    24h prototype · declared seed dataset · Google Gemini models
+  </div>
+</footer>
+
+<script type="module" src="./src/app.js"></script>
+</body><!--
+This document was developed with the assistance of generative AI tools for research, structuring, and content generation. Final content has been reviewed and validated by the author. Full compliance with: Reg. (EU) 2024/1689 (AI Act) Art. 50 · Italian Law 132/2025 Art. 13 · EU Code of Practice on AI Transparency (2026) · U.S. AI Labeling Act (S. 4915) · U.S. H.R.8479 · U.S. Executive Order on AI (Dec 2025) · California TFAIA & AB 2013 (eff. Jan 2026).
+-->
+
+</html>

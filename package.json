@@ -1,0 +1,12 @@
+{
+  "name": "truesize",
+  "version": "1.0.0",
+  "description": "TrueSize — AI fit engine: predici taglia e rischio reso prima del checkout",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "embeddings": "node scripts/build-embeddings.mjs",
+    "serve": "python3 -m http.server 8080"
+  }
+}
